@@ -1,0 +1,63 @@
+name: Aplicar pacote de código
+
+# Recebe bootstrap/source.tar.xz (enviado pelo navegador), aplica no repositório,
+# gera ícones e o wrapper do Gradle, faz commit e dispara a compilação.
+on:
+  push:
+    paths: [ 'bootstrap/**', 'source.tar.*', '.github/workflows/bootstrap.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Aplicar pacote
+        id: apply
+        run: |
+          set -euo pipefail
+          ARCH="$(ls bootstrap/source.tar.* source.tar.* 2>/dev/null | head -1 || true)"
+          if [ -z "$ARCH" ]; then echo "Nenhum pacote encontrado"; exit 1; fi
+          mkdir -p /tmp/src
+          tar -xf "$ARCH" -C /tmp/src
+          REL="$(cat /tmp/src/.release 2>/dev/null | tr -d '[:space:]' || true)"
+          MSG="$(cat /tmp/src/.commitmsg 2>/dev/null || echo 'Atualiza código')"
+          rm -f /tmp/src/.release /tmp/src/.commitmsg
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github -exec rm -rf {} +
+          cp -a /tmp/src/. .
+          echo "release=$REL" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$MSG" > /tmp/commitmsg
+      - name: Gerar ícones
+        run: |
+          pip install --quiet numpy pillow pycairo
+          python tools/make_icons.py
+      - name: Gerar wrapper do Gradle
+        run: |
+          gradle wrapper --gradle-version 8.14.3 --distribution-type bin --no-validate-url || gradle wrapper --gradle-version 8.14.3 --distribution-type bin
+          chmod +x gradlew
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git update-index --chmod=+x gradlew
+          git commit -F /tmp/commitmsg || echo "Nada para commitar"
+          git push
+      - name: Disparar compilação
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref main -f release="${{ steps.apply.outputs.release }}"
