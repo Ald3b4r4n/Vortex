@@ -48,6 +48,10 @@ class SettingsStore(private val file: File) {
         get() = str("themeMode", "system")
         set(v) = put("themeMode", v)
 
+    var autoCheckUpdates: Boolean
+        get() = bool("autoCheckUpdates", true)
+        set(v) = put("autoCheckUpdates", v)
+
     var seedAfterDownload: Boolean
         get() = bool("seedAfterDownload", true)
         set(v) = put("seedAfterDownload", v)

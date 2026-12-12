@@ -15,6 +15,16 @@ interface Platform {
     fun pickTorrentFile(onResult: (name: String, bytes: ByteArray) -> Unit)
     fun pickDownloadDir(current: String, onResult: (String) -> Unit)
     fun notifyFinished(name: String) {}
+
+    /** Sufixo do arquivo da release para esta plataforma (ex.: "-android.apk"); null = sem auto-update. */
+    val updateAssetSuffix: String?
+
+    /** Pasta onde as atualizações baixadas ficam temporariamente. */
+    val updateCacheDir: File
+
+    /** Abre/instala a atualização baixada. */
+    fun installUpdate(file: File)
 }
 
-const val REPO_URL = "https://github.com/Ald3b4r4n/Vortex"
+const val REPO_SLUG = "Ald3b4r4n/Vortex"
+const val REPO_URL = "https://github.com/$REPO_SLUG"

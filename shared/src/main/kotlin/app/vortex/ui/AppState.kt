@@ -6,15 +6,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.vortex.Platform
+import app.vortex.REPO_SLUG
+import app.vortex.core.UpdateInfo
+import app.vortex.core.Updater
 import app.vortex.core.EngineEvent
 import app.vortex.core.SettingsStore
 import app.vortex.core.TorrentEngine
 import app.vortex.core.TorrentItem
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
-enum class Screen { TORRENTS, SETTINGS }
+enum class Screen { TORRENTS, SETTINGS, ABOUT }
 
 enum class Filter(val label: String) {
     ALL("Todos"),
@@ -40,6 +46,65 @@ class AppState(
     var downloadDir by mutableStateOf(resolveDownloadDir().absolutePath)
 
     val snackbar = SnackbarHostState()
+
+    // ------------------------------------------------------------ atualizações
+    var availableUpdate by mutableStateOf<UpdateInfo?>(null)
+    var showUpdateDialog by mutableStateOf(false)
+    var updateProgress by mutableStateOf<Float?>(null)
+    var checkingUpdate by mutableStateOf(false)
+    var autoCheckUpdates by mutableStateOf(settings.autoCheckUpdates)
+    private val updater = platform.updateAssetSuffix?.let { Updater(REPO_SLUG, it) }
+    val updatesSupported: Boolean get() = updater != null
+
+    fun checkForUpdates(manual: Boolean) {
+        val u = updater ?: return
+        if (checkingUpdate) return
+        checkingUpdate = true
+        scope.launch {
+            val info = withContext(Dispatchers.IO) { runCatching { u.check(platform.versionName) }.getOrNull() }
+            checkingUpdate = false
+            if (info != null) {
+                availableUpdate = info
+                showUpdateDialog = true
+            } else if (manual) {
+                message("Você já está na versão mais recente (${platform.versionName})")
+            }
+        }
+    }
+
+    fun installAvailableUpdate() {
+        val u = updater ?: return
+        val info = availableUpdate ?: return
+        if (updateProgress != null) return
+        updateProgress = 0f
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { u.download(info, platform.updateCacheDir) { p -> updateProgress = p } }
+            }
+            result.onSuccess { file ->
+                updateProgress = null
+                showUpdateDialog = false
+                platform.installUpdate(file)
+            }.onFailure {
+                updateProgress = null
+                message(it.message ?: "Falha ao baixar a atualização")
+            }
+        }
+    }
+
+    fun setAutoUpdates(enabled: Boolean) {
+        settings.autoCheckUpdates = enabled
+        autoCheckUpdates = enabled
+    }
+
+    init {
+        if (settings.autoCheckUpdates) {
+            scope.launch {
+                delay(4000)
+                checkForUpdates(manual = false)
+            }
+        }
+    }
 
     init {
         scope.launch {
@@ -133,10 +198,11 @@ class AppState(
     }
 
     val canGoBack: Boolean
-        get() = showAddDialog || pendingRemoval != null || selectedId != null || screen != Screen.TORRENTS
+        get() = showUpdateDialog || showAddDialog || pendingRemoval != null || selectedId != null || screen != Screen.TORRENTS
 
     fun goBack() {
         when {
+            showUpdateDialog -> showUpdateDialog = false
             showAddDialog -> showAddDialog = false
             pendingRemoval != null -> pendingRemoval = null
             selectedId != null -> selectedId = null

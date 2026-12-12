@@ -8,9 +8,29 @@ import java.io.File
 import java.net.URI
 import javax.swing.JFileChooser
 
-class DesktopPlatform(private val version: String) : Platform {
+class DesktopPlatform(private val version: String, dataDir: File) : Platform {
     var window: Frame? = null
     var notifier: ((String) -> Unit)? = null
+    var onQuitForUpdate: (() -> Unit)? = null
+    private val os = System.getProperty("os.name").orEmpty().lowercase()
+
+    override val updateAssetSuffix: String? = when {
+        version == "dev" -> null
+        "win" in os -> "-windows-setup.exe"
+        "linux" in os -> "-linux-amd64.deb"
+        else -> null
+    }
+    override val updateCacheDir: File = File(dataDir, "updates")
+
+    override fun installUpdate(file: File) {
+        if ("win" in os) {
+            runCatching { ProcessBuilder(file.absolutePath).start() }
+                .onSuccess { onQuitForUpdate?.invoke() }
+                .onFailure { openFolder(file.parent) }
+        } else {
+            Thread { runCatching { Desktop.getDesktop().open(file) }.onFailure { openFolder(file.parent) } }.start()
+        }
+    }
 
     override val isDesktop = true
     override val versionName = version

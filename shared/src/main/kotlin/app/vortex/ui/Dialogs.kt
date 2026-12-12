@@ -138,3 +138,52 @@ fun RemoveDialog(state: AppState) {
         },
     )
 }
+
+@Composable
+fun UpdateDialog(state: AppState) {
+    val info = state.availableUpdate
+    if (!state.showUpdateDialog || info == null) return
+    val progress = state.updateProgress
+    AlertDialog(
+        onDismissRequest = { if (progress == null) state.showUpdateDialog = false },
+        icon = { VortexMark(Modifier.size(40.dp), spinning = progress != null) },
+        title = { Text("Nova versão disponível") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Vortex ${info.version} está disponível (você usa a ${state.platform.versionName}).",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                val notes = info.notes.lines()
+                    .filter { it.isNotBlank() && !it.trimStart().startsWith("|") && !it.startsWith("##") }
+                    .take(8).joinToString("\n")
+                if (notes.isNotBlank()) {
+                    Text(
+                        notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 8,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (progress != null) {
+                    GradientProgress(progress, height = 8.dp)
+                    Text(
+                        "Baixando… ${app.vortex.core.formatPercent(progress)}",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { state.installAvailableUpdate() }, enabled = progress == null) {
+                Text(if (progress == null) "Atualizar agora" else "Baixando…")
+            }
+        },
+        dismissButton = {
+            if (progress == null) {
+                TextButton(onClick = { state.showUpdateDialog = false }) { Text("Depois") }
+            }
+        },
+    )
+}

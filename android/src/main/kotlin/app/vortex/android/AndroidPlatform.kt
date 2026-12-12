@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import app.vortex.Platform
 import java.io.File
 
@@ -37,6 +38,40 @@ class AndroidPlatform(private val activity: ComponentActivity) : Platform {
     }
 
     val notificationPermission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private var pendingApk: File? = null
+    private val unknownSources = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val apk = pendingApk
+        if (apk != null && canInstall()) {
+            pendingApk = null
+            launchInstaller(apk)
+        }
+    }
+
+    override val updateAssetSuffix: String = "-android.apk"
+    override val updateCacheDir: File get() = File(activity.cacheDir, "updates")
+
+    private fun canInstall(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || activity.packageManager.canRequestPackageInstalls()
+
+    override fun installUpdate(file: File) {
+        if (canInstall()) {
+            launchInstaller(file)
+        } else {
+            pendingApk = file
+            unknownSources.launch(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
+            )
+        }
+    }
+
+    private fun launchInstaller(file: File) {
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { activity.startActivity(intent) }
+    }
 
     override val isDesktop = false
     override val versionName: String = BuildConfig.VERSION_NAME

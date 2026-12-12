@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -80,6 +81,7 @@ fun VortexApp(state: AppState) {
             }
             AddTorrentDialog(state)
             RemoveDialog(state)
+            UpdateDialog(state)
         }
     }
 }
@@ -117,12 +119,19 @@ private fun WideLayout(state: AppState, torrents: List<TorrentItem>, stats: Glob
                     icon = { Icon(Icons.Rounded.Settings, null) },
                     label = { Text("Ajustes") },
                 )
+                NavigationRailItem(
+                    selected = state.screen == Screen.ABOUT,
+                    onClick = { state.screen = Screen.ABOUT },
+                    icon = { Icon(Icons.Rounded.Info, null) },
+                    label = { Text("Sobre") },
+                )
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Crossfade(state.screen, label = "screen") { screen ->
                 when (screen) {
                     Screen.SETTINGS -> SettingsScreen(state, Modifier.fillMaxSize())
+                    Screen.ABOUT -> AboutScreen(state, Modifier.fillMaxSize())
                     Screen.TORRENTS -> {
                         val selected = torrents.firstOrNull { it.id == state.selectedId }
                         Row(Modifier.fillMaxSize()) {
@@ -250,6 +259,12 @@ private fun CompactLayout(state: AppState, torrents: List<TorrentItem>, stats: G
                         icon = { Icon(Icons.Rounded.Settings, null) },
                         label = { Text("Ajustes") },
                     )
+                    NavigationBarItem(
+                        selected = state.screen == Screen.ABOUT,
+                        onClick = { state.screen = Screen.ABOUT },
+                        icon = { Icon(Icons.Rounded.Info, null) },
+                        label = { Text("Sobre") },
+                    )
                 }
             }
         },
@@ -269,6 +284,7 @@ private fun CompactLayout(state: AppState, torrents: List<TorrentItem>, stats: G
             when {
                 selected != null -> DetailPane(state, selected, Modifier.fillMaxSize(), onClose = { state.selectedId = null })
                 state.screen == Screen.SETTINGS -> SettingsScreen(state, Modifier.fillMaxSize())
+                state.screen == Screen.ABOUT -> AboutScreen(state, Modifier.fillMaxSize())
                 else -> Column(Modifier.fillMaxSize()) {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),

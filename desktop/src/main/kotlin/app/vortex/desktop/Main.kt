@@ -51,7 +51,7 @@ fun main(args: Array<String>) {
     val engine = TorrentEngine(dataDir, settings)
     engine.start()
 
-    val platform = DesktopPlatform(appVersion())
+    val platform = DesktopPlatform(appVersion(), dataDir)
     val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val state = AppState(engine, settings, platform, uiScope)
 
@@ -84,6 +84,7 @@ fun main(args: Array<String>) {
                 },
             )
         }
+        platform.onQuitForUpdate = quit
         platform.notifier = { name -> trayState.sendNotification(Notification("Download concluído", name)) }
 
         Window(

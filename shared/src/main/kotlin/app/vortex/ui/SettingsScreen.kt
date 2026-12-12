@@ -15,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LightMode
@@ -32,7 +32,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,7 +44,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.vortex.REPO_URL
 import kotlin.math.roundToInt
 
 @Composable
@@ -139,30 +137,26 @@ fun SettingsScreen(state: AppState, modifier: Modifier = Modifier) {
                 }
             }
 
-            SettingsCard("Sobre") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    VortexMark(Modifier.size(44.dp), spinning = true, durationMs = 8000)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Vortex ${state.platform.versionName}", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Cliente BitTorrent livre, feito em Kotlin com libtorrent.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            if (state.updatesSupported) {
+                SettingsCard("Atualizações") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Verificar automaticamente", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Ao abrir o app, procura novas versões nas Releases do GitHub.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = state.autoCheckUpdates, onCheckedChange = { state.setAutoUpdates(it) })
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    FilledTonalButton(onClick = { state.checkForUpdates(manual = true) }, enabled = !state.checkingUpdate) {
+                        Icon(Icons.Rounded.SystemUpdate, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (state.checkingUpdate) "Verificando…" else "Buscar atualizações agora")
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                TextButton(onClick = { state.platform.openUrl(REPO_URL) }) {
-                    Icon(Icons.Rounded.Code, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Código-fonte e versões no GitHub")
-                }
-                Text(
-                    "Baixe apenas conteúdos que você tem direito de compartilhar.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
