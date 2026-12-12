@@ -82,5 +82,5 @@ dependencies {
     implementation(libs.libtorrent4j)
     implementation(libs.libtorrent4j.android.arm64)
     implementation(libs.libtorrent4j.android.arm)
-    implementation(libs.libtorrent4j.android.x86_64)
+    implementation(libs.libtorrent4j.android.x64)
 }
