@@ -48,7 +48,13 @@ jobs:
           python tools/make_icons.py
       - name: Gerar wrapper do Gradle
         run: |
-          gradle wrapper --gradle-version 8.14.3 --distribution-type bin --no-validate-url || gradle wrapper --gradle-version 8.14.3 --distribution-type bin
+          mkdir -p /tmp/w && cd /tmp/w && touch settings.gradle.kts
+          gradle wrapper --gradle-version 8.14.3 --distribution-type bin
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p gradle/wrapper
+          cp /tmp/w/gradle/wrapper/gradle-wrapper.jar gradle/wrapper/
+          [ -f gradle/wrapper/gradle-wrapper.properties ] || cp /tmp/w/gradle/wrapper/gradle-wrapper.properties gradle/wrapper/
+          [ -f gradlew ] || cp /tmp/w/gradlew /tmp/w/gradlew.bat .
           chmod +x gradlew
       - name: Commit
         run: |
