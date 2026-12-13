@@ -44,6 +44,13 @@ object Format {
 }
 
 object Magnet {
+    /** Fontes HTTP ("ws=") de um link magnet. */
+    fun webSeeds(uri: String): List<String> =
+        uri.substringAfter('?', "").split('&')
+            .filter { it.startsWith("ws=") }
+            .mapNotNull { runCatching { java.net.URLDecoder.decode(it.removePrefix("ws="), "UTF-8") }.getOrNull() }
+            .filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
+
     private val btih = Regex("^[0-9a-fA-F]{40}$")
     private val btihBase32 = Regex("^[A-Za-z2-7]{32}$")
 

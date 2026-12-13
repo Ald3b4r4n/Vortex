@@ -1,6 +1,8 @@
 package app.vortex.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -261,5 +263,41 @@ fun RemoveDialog(state: AppState, t: TorrentItem) {
         },
         dismissButton = { OutlinedButton(onClick = { state.confirmRemove = null }) { Text("Cancelar") } },
         shape = RoundedCornerShape(24.dp),
+    )
+}
+
+/** Mostra o erro que fechou o app na última vez, para o usuário copiar e enviar. */
+@Composable
+fun CrashDialog(state: AppState, report: String) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { state.crashReport = null },
+        title = { Text("O Vortex fechou inesperadamente") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Seus downloads foram retomados. Copie os detalhes abaixo e envie ao desenvolvedor para corrigir o problema.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    report,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                state.platform.copyToClipboard(report)
+                state.message("Detalhes copiados")
+                state.crashReport = null
+            }) { Text("Copiar detalhes") }
+        },
+        dismissButton = { TextButton(onClick = { state.crashReport = null }) { Text("Fechar") } },
     )
 }

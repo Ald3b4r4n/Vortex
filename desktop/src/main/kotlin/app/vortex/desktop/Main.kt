@@ -30,6 +30,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import app.vortex.core.EngineEvent
+import app.vortex.core.CrashLog
 import app.vortex.core.Magnet
 import app.vortex.core.ReleaseAsset
 import app.vortex.core.ReleaseInfo
@@ -70,6 +71,8 @@ class DesktopPlatform : Platform {
     override fun imageResource(name: String): ImageBitmap? = runCatching {
         DesktopPlatform::class.java.getResourceAsStream("/$name")?.use { ImageIO.read(it).toComposeImageBitmap() }
     }.getOrNull()
+
+    override fun takeCrashReport(): String? = CrashLog.take(File(Paths.dataDir, "last-crash.txt"))
 
     override val updateDir: File get() = File(Paths.dataDir, "updates").apply { mkdirs() }
 
@@ -162,6 +165,10 @@ fun main(args: Array<String>) {
     val instance = SingleInstance()
     if (!instance.acquire(args.toList())) return
     args.forEach { incoming.trySend(it) }
+    CrashLog.install(
+        File(Paths.dataDir, "last-crash.txt"),
+        "Vortex ${BuildInfo.VERSION} · ${System.getProperty("os.name")} ${System.getProperty("os.version")} · Java ${System.getProperty("java.version")}",
+    )
 
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
     NativeLoader.load()

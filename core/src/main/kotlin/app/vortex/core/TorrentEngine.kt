@@ -80,6 +80,13 @@ class TorrentEngine(
     private val seenIncomplete = ConcurrentHashMap.newKeySet<String>()
     private val pendingSequential = ConcurrentHashMap.newKeySet<String>()
     private val pendingResume = AtomicInteger(0)
+    /** Fontes HTTP de cada torrent, guardadas por nós: o libtorrent troca as originais ao seguir redirecionamentos. */
+    private val webSeeds = ConcurrentHashMap<String, List<String>>()
+    private val webFetcher = WebSeedFetcher("Vortex/$clientVersion")
+    private val rescuing = ConcurrentHashMap.newKeySet<String>()
+    private val rescueFailures = ConcurrentHashMap<String, Int>()
+    private val stalledSince = ConcurrentHashMap<String, Long>()
+    private val lastDone = ConcurrentHashMap<String, Long>()
     private var loops: List<Job> = emptyList()
 
     @Volatile private var started = false
@@ -126,6 +133,12 @@ class TorrentEngine(
                 while (isActive) {
                     delay(30_000)
                     runCatching { saveAllResume(onlyIfModified = true) }
+                }
+            },
+            scope.launch {
+                while (isActive) {
+                    delay(10_000)
+                    runCatching { rescueStalledPieces() }
                 }
             },
         )
@@ -185,6 +198,7 @@ class TorrentEngine(
         }
         val id = params.infoHashes.key()
         findById(id)?.let { return AddResult.Duplicate(displayName(it, id)) }
+        Magnet.webSeeds(uri).takeIf { it.isNotEmpty() }?.let { webSeeds[id] = it }
         return enqueue(params, id, saveDir, sequential)
     }
 
@@ -208,6 +222,13 @@ class TorrentEngine(
         findById(id)?.let { return AddResult.Duplicate(ti.name()) }
         val params = AddTorrentParams()
         params.torrentInfo = ti
+        // O libtorrent não carrega sozinho o "url-list" do .torrent: sem as fontes HTTP,
+        // torrents como os do archive.org param quando nenhum par tem as últimas partes.
+        val seeds = Bencode.webSeeds(bytes)
+        if (seeds.isNotEmpty()) {
+            params.urlSeeds = seeds
+            webSeeds[id] = seeds
+        }
         if (wantedFiles != null) {
             val priorities = Array(ti.numFiles()) { if (it in wantedFiles) Priority.DEFAULT else Priority.IGNORE }
             params.filePriorities(priorities)
@@ -262,6 +283,7 @@ class TorrentEngine(
         }
         File(resumeDir, "$id.resume").delete()
         addedAt.remove(id)
+        webSeeds.remove(id)
         errors.remove(id)
         saveMeta()
         scope.launch { refresh() }
@@ -326,6 +348,10 @@ class TorrentEngine(
                     h.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
                 }
                 addedAt.putIfAbsent(id, System.currentTimeMillis())
+                webSeeds[id]?.let { seeds ->
+                    val current = runCatching { h.urlSeeds() }.getOrDefault(emptyList()).toSet()
+                    seeds.filterNot { it in current }.forEach { runCatching { h.addUrlSeed(it) } }
+                }
                 requestResume(h)
                 _events.tryEmit(EngineEvent.Added(displayName(h, id)))
                 scope.launch { refresh() }
@@ -406,6 +432,60 @@ class TorrentEngine(
                 if (ec.value() != 0) error(ec.message())
                 handle.asyncAddTorrent(AddTorrentParams(atp))
             }.onFailure { f.renameTo(File(f.path + ".bad")) }
+        }
+    }
+
+    // ------------------------------------------------------------------ resgate por HTTP
+
+    /**
+     * Se um download com fontes HTTP fica parado com partes que nenhum par tem,
+     * busca essas partes direto por HTTP (ver [WebSeedFetcher]).
+     */
+    private fun rescueStalledPieces() {
+        val now = System.currentTimeMillis()
+        for (h in allHandles()) {
+            val id = h.key()
+            val seeds = webSeeds[id] ?: runCatching { h.urlSeeds() }.getOrNull()?.takeIf { it.isNotEmpty() }
+            val st = h.status()
+            val downloading = st.state() == TorrentStatus.State.DOWNLOADING && st.hasMetadata() &&
+                !h.flags.and_(TorrentFlags.PAUSED).non_zero()
+            if (seeds.isNullOrEmpty() || !downloading) {
+                stalledSince.remove(id)
+                lastDone.remove(id)
+                continue
+            }
+            // "Parado" = nada novo baixado há 30s (a taxa exibida demora a cair).
+            val done = st.totalWantedDone()
+            if (lastDone.put(id, done) != done) stalledSince[id] = now
+            val since = stalledSince.getOrPut(id) { now }
+            if (now - since < 30_000 || id in rescuing) continue
+            val ti = h.torrentFile() ?: continue
+            val avail = runCatching { h.pieceAvailability() }.getOrNull() ?: continue
+            val inQueue = runCatching { h.downloadQueue.map { it.pieceIndex() }.toSet() }.getOrDefault(emptySet())
+            val pieces = (0 until ti.numPieces()).filter { p ->
+                !h.havePiece(p) && avail.getOrElse(p) { 0 } == 0 && p !in inQueue &&
+                    h.piecePriority(p) != Priority.IGNORE && (rescueFailures["$id:$p"] ?: 0) < 3
+            }.take(16)
+            if (pieces.isEmpty()) continue
+            rescuing += id
+            scope.launch(Dispatchers.IO) {
+                try {
+                    for (p in pieces) {
+                        if (!h.isValid || id in removed) break
+                        val data = webFetcher.fetchPiece(ti, p, seeds)
+                        if (data == null) {
+                            rescueFailures.merge("$id:$p", 1, Int::plus)
+                            continue
+                        }
+                        // O libtorrent confere o hash; se não bater, a parte volta a faltar.
+                        runCatching { h.addPiece(p, data) }
+                        rescueFailures.merge("$id:$p", 1, Int::plus)
+                    }
+                } finally {
+                    rescuing -= id
+                    stalledSince[id] = System.currentTimeMillis()
+                }
+            }
         }
     }
 
@@ -506,13 +586,21 @@ class TorrentEngine(
         if (!metaFile.isFile) return
         val p = Properties()
         runCatching { metaFile.inputStream().use { p.load(it) } }
-        p.stringPropertyNames().forEach { k -> p.getProperty(k).toLongOrNull()?.let { addedAt[k] = it } }
+        p.stringPropertyNames().forEach { k ->
+            val v = p.getProperty(k)
+            if (k.startsWith("ws.")) {
+                webSeeds[k.removePrefix("ws.")] = v.split(' ').filter { it.isNotBlank() }
+            } else {
+                v.toLongOrNull()?.let { addedAt[k] = it }
+            }
+        }
     }
 
     @Synchronized
     private fun saveMeta() {
         val p = Properties()
         addedAt.forEach { (k, v) -> p[k] = v.toString() }
+        webSeeds.forEach { (k, v) -> p["ws.$k"] = v.joinToString(" ") }
         runCatching { metaFile.outputStream().use { p.store(it, "Vortex") } }
     }
 }

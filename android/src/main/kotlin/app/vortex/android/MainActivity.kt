@@ -38,6 +38,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.vortex.core.CrashLog
 import app.vortex.core.Magnet
 import app.vortex.core.ReleaseAsset
 import app.vortex.core.ReleaseInfo
@@ -116,6 +117,9 @@ class MainActivity : ComponentActivity() {
                 appState?.message("Os arquivos estão em $path", long = true)
             }
         }
+
+        override fun takeCrashReport(): String? =
+            CrashLog.take((application as VortexApplication).crashFile) ?: nativeCrashReport()
 
         override fun imageResource(name: String): ImageBitmap? = runCatching {
             assets.open(name).use { BitmapFactory.decodeStream(it).asImageBitmap() }
@@ -259,6 +263,32 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT <= 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (needed.isNotEmpty()) permissionRequest.launch(needed.toTypedArray())
+    }
+
+    /**
+     * Quedas no código nativo (libtorrent) não passam pelo tratador do Java:
+     * o Android guarda o motivo, que mostramos uma vez.
+     */
+    private fun nativeCrashReport(): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        return runCatching {
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            val last = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return null
+            val prefs = getSharedPreferences("crash", MODE_PRIVATE)
+            if (last.timestamp <= prefs.getLong("seen", 0L)) return null
+            prefs.edit().putLong("seen", last.timestamp).apply()
+            val reason = when (last.reason) {
+                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Falha no código nativo (libtorrent)"
+                android.app.ApplicationExitInfo.REASON_CRASH -> "Erro não tratado"
+                android.app.ApplicationExitInfo.REASON_ANR -> "O app parou de responder (ANR)"
+                android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "Fechado por falta de memória"
+                else -> return null
+            }
+            val time = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(last.timestamp))
+            "Vortex ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
+                "${Build.MANUFACTURER} ${Build.MODEL}\n$time\n\n$reason\n${last.description.orEmpty()}\n" +
+                "status=${last.status} importance=${last.importance} pss=${last.pss / 1024} MB rss=${last.rss / 1024} MB"
+        }.getOrNull()
     }
 
     /** O APK baixado precisa ser deste app e ter a mesma assinatura do instalado. */

@@ -57,6 +57,7 @@ class AppState(
     var selectedId by mutableStateOf<String?>(null)
     var addRequest by mutableStateOf<AddRequest?>(null)
     var confirmRemove by mutableStateOf<TorrentItem?>(null)
+    var crashReport by mutableStateOf(runCatching { platform.takeCrashReport() }.getOrNull())
     val snackbar = SnackbarHostState()
     val updater = Updater(platform, scope)
 

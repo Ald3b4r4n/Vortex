@@ -20,6 +20,9 @@ interface Platform {
     fun clipboardText(): String?
     fun copyToClipboard(text: String)
 
+    /** Erro que fechou o app na última vez (lido uma única vez), ou null. */
+    fun takeCrashReport(): String? = null
+
     /** Imagem empacotada com o app (ex.: foto da tela Sobre). */
     fun imageResource(name: String): ImageBitmap?
 

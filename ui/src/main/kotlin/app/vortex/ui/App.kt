@@ -52,6 +52,7 @@ import app.vortex.ui.components.VortexLogo
 import app.vortex.ui.screens.AboutScreen
 import app.vortex.ui.screens.AddTorrentDialog
 import app.vortex.ui.screens.DetailsScreen
+import app.vortex.ui.screens.CrashDialog
 import app.vortex.ui.screens.RemoveDialog
 import app.vortex.ui.screens.SettingsScreen
 import app.vortex.ui.screens.TorrentsScreen
@@ -78,6 +79,7 @@ fun VortexApp(state: AppState) {
 
             state.addRequest?.let { AddTorrentDialog(state, it) }
             state.confirmRemove?.let { RemoveDialog(state, it) }
+            state.crashReport?.let { CrashDialog(state, it) }
         }
     }
 }

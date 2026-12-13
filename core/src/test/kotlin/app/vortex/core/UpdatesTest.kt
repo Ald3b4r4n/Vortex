@@ -35,3 +35,18 @@ class UpdatesTest {
         assertEquals(SemVer(1, 2, 0), SemVer.parse("1.2"))
     }
 }
+
+class WebSeedsTest {
+    @Test
+    fun readsUrlListFromTorrent() {
+        val torrent = "d8:announce3:abc8:url-listl29:https://archive.org/download/10:/27/items/e4:infod4:name1:xee".toByteArray()
+        assertEquals(listOf("https://archive.org/download/"), Bencode.webSeeds(torrent))
+        assertEquals(listOf("http://a/b"), Bencode.webSeeds("d8:url-list10:http://a/be".toByteArray()))
+    }
+
+    @Test
+    fun readsWebSeedsFromMagnet() {
+        val m = "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&ws=https%3A%2F%2Fexample.org%2Ff%2F&dn=x"
+        assertEquals(listOf("https://example.org/f/"), Magnet.webSeeds(m))
+    }
+}

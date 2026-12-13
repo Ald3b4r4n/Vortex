@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.os.Environment
 import app.vortex.core.SettingsStore
 import app.vortex.core.TorrentEngine
+import android.os.Build
+import app.vortex.core.CrashLog
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -15,8 +17,14 @@ class VortexApplication : Application() {
     lateinit var engine: TorrentEngine
         private set
 
+    val crashFile: File get() = File(filesDir, "last-crash.txt")
+
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(
+            crashFile,
+            "Vortex ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL} · ${Build.SUPPORTED_ABIS.firstOrNull()}",
+        )
         val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         settings = SettingsStore(File(filesDir, "settings.properties"), File(downloads, "Vortex").absolutePath)
         // I/O POSIX: o mmap do libtorrent não se dá bem com o armazenamento compartilhado (FUSE).
