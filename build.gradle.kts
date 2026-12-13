@@ -1,11 +1,23 @@
-plugins {
-    alias(libs.plugins.kotlin.jvm) apply false
-    alias(libs.plugins.kotlin.android) apply false
-    alias(libs.plugins.kotlin.compose) apply false
-    alias(libs.plugins.compose.mp) apply false
-    alias(libs.plugins.android.application) apply false
+// AGP 9 traz Kotlin integrado para o módulo Android; o KGP do classpath atende
+// os módulos JVM (core e desktop) e mantém todos no mesmo compilador.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath(libs.kotlin.gradle.plugin)
+    }
 }
 
-// Versão única do app: -PappVersion=1.2.3 (usado pelo CI a partir da tag)
-val appVersion: String = (findProperty("appVersion") as String?)?.removePrefix("v") ?: "1.0.0"
-extra["appVersion"] = appVersion
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.compose.multiplatform) apply false
+}
+
+// Versão única do projeto (desktop e Android). Sobrescreva com -Pvortex.version=1.2.3
+val vortexVersion: String = providers.gradleProperty("vortex.version").orElse("2.0.0").get()
+allprojects {
+    extra["vortexVersion"] = vortexVersion
+}

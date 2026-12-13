@@ -1,10 +1,18 @@
 .gradle/
+.kotlin/
 build/
 **/build/
-.kotlin/
+dist/
 local.properties
-.idea/
 *.iml
-out/
+.idea/
+.vscode/
+captures/
+.DS_Store
+hs_err_pid*.log
+replay_pid*.log
+# Assinatura do APK: nunca versionar
+keystore/
+keystore.properties
 *.jks
-!android/vortex-release.jks
+*.keystore
